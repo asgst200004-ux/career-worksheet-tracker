@@ -15,6 +15,7 @@
  *
  *  [그다음부터] 시트 위쪽 메뉴 [📋 진로부 메뉴]
  *   · 꿈길 업로드용 탭 만들기 : 마감 후, 꿈길 대량등록 양식에 붙여넣을 표를 자동 정리
+ *   · 입력된 줄 실수 방지 보호 : 이미 입력을 마친 줄에 '경고' 보호를 한꺼번에 걸기
  *   · 새 학년도 입력 탭 추가 : 내년(2027 …) 입력 탭 추가 + 안내문 학년도 변경
  *                              + 지난 학년도 탭 잠금
  * ===================================================================== */
@@ -37,6 +38,7 @@ const GG_COLS = 17;      // A~Q: 꿈길 대량등록 양식 열
 const ALL_COLS = 23;     // A~W: + 학교 확인용 열
 const COL_GGOOMGIL = 18; // R: 꿈길 신청 여부
 const COL_CHECK = 23;    // W: 꿈길 등록 확인(진로부)
+const GUARD_TAG = '입력 완료 줄'; // 실수 방지(경고) 보호 이름
 
 // 꿈길 대량등록 양식(체험활동 결과등록, 고등학교용, 2025·2026 양식 동일)의 선택 목록과 같습니다.
 const LISTS = {
@@ -100,6 +102,7 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('📋 진로부 메뉴')
     .addItem('꿈길 업로드용 탭 만들기', 'prepareUpload')
+    .addItem('입력된 줄 실수 방지 보호', 'protectFilledRows')
     .addSeparator()
     .addItem('새 학년도 입력 탭 추가', 'startNewYear')
     .addToUi();
@@ -142,6 +145,66 @@ function onEdit(e) {
     try { sh.getRange(r0, i + 1, n, 1).setDataValidation(buildRule_(c, i + 1, r0, year)); } catch (err) { /* 잠긴 칸 */ }
   });
   try { sh.getRange(r0, 6, n, 5).setNumberFormat('0'); } catch (err) { /* 잠긴 칸 */ }
+
+  // 3) 필수 칸을 다 채운 줄은 '경고' 보호 → 고치거나 지우려 하면 확인 창이 뜸
+  try { guardRows_(sh, r0, n); } catch (err) { /* 보호를 못 걸어도 입력에는 문제 없음 */ }
+}
+
+
+/* ---------------------------------------------------------------------
+ *  (진로부 메뉴) 이미 입력된 줄에 실수 방지 보호를 한꺼번에 걸기
+ * ------------------------------------------------------------------- */
+function protectFilledRows() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const active = ss.getActiveSheet();
+  const year = isInputSheet_(active) ? Number(active.getName()) : getSettings_().year;
+  const sh = ss.getSheetByName(String(year));
+  if (!sh || !isInputSheet_(sh)) { notify_(`[${year}] 입력 탭을 찾을 수 없습니다.`); return; }
+  const last = sh.getLastRow();
+  if (last < FIRST_ROW) { notify_('아직 입력된 줄이 없습니다.'); return; }
+  const res = guardRows_(sh, FIRST_ROW, last - FIRST_ROW + 1);
+  notify_([
+    `[${year}] 탭에서 필수 칸을 다 채운 ${res.total}줄이 보호되어 있습니다. (이번에 새로 ${res.added}줄)`,
+    '',
+    '• 보호된 줄을 고치거나 지우려 하면 누구에게나 확인 창이 뜹니다.',
+    '• 자기가 입력한 줄이면 [확인]을 눌러 고칠 수 있습니다.',
+    '• 앞으로 새로 다 채워지는 줄은 자동으로 보호됩니다.',
+  ].join('\n'), '실수 방지 보호');
+}
+
+/** r0부터 rows줄을 살펴, 필수 칸이 다 찬 줄은 경고 보호를 걸고 비워진 줄은 보호를 풉니다 */
+function guardRows_(sh, r0, rows) {
+  const year = Number(sh.getName());
+  const need = colsFor_(year).map(function (c, i) { return c.req && c.type !== 'year' ? i : -1; })
+    .filter(function (i) { return i >= 0; });
+  const width = ALL_COLS - 1; // A~V (W 꿈길 등록 확인 열은 이미 진로부 전용)
+  const vals = sh.getRange(r0, 1, rows, width).getValues();
+  const filled = function (v) { return v !== '' && v !== null; };
+  const state = vals.map(function (row) {
+    if (need.every(function (i) { return filled(row[i]); })) return 'done';
+    return row.slice(1).some(filled) ? 'typing' : 'empty';
+  });
+  const res = { added: 0, removed: 0, total: 0 };
+  if (!state.some(function (s) { return s !== 'typing'; })) return res;
+
+  const guardByRow = {};
+  sh.getProtections(SpreadsheetApp.ProtectionType.RANGE).forEach(function (p) {
+    if (p.getDescription().indexOf(GUARD_TAG) === 0) guardByRow[p.getRange().getRow()] = p;
+  });
+  state.forEach(function (s, i) {
+    const r = r0 + i;
+    if (s === 'done') {
+      res.total++;
+      if (!guardByRow[r]) {
+        sh.getRange(r, 1, 1, width).protect()
+          .setDescription(`${GUARD_TAG} (실수로 지우지 않도록 경고)`).setWarningOnly(true);
+        res.added++;
+      }
+    } else if (s === 'empty' && guardByRow[r]) {
+      try { guardByRow[r].remove(); res.removed++; } catch (err) { /* 그대로 둠 */ }
+    }
+  });
+  return res;
 }
 
 
@@ -467,7 +530,8 @@ function buildGuideSheet_(ss, st) {
   g.item('④', `'학년도' 칸은 다른 칸을 입력하면 자동으로 채워집니다. (채워지지 않으면 ${y} 입력)`);
   g.item('⑤', '입력 중인 줄에 **분홍색 칸**이 보이면 아직 비어 있는 필수 항목입니다. 모두 채워 주세요.');
   g.item('⑥', '다른 파일에서 복사해 올 때는 **값만 붙여넣기(Ctrl+Shift+V)**를 써 주세요.');
-  g.item('⑦', '저장 버튼은 없습니다. 입력하는 즉시 자동 저장됩니다.');
+  g.item('⑦', '필수 칸을 다 채운 줄은 실수로 지워지지 않도록 **보호**됩니다. 그 줄을 고치려 하면 확인 창이 뜨니, **내가 입력한 줄이 맞을 때만 [확인]**을 눌러 주세요.');
+  g.item('⑧', '저장 버튼은 없습니다. 입력하는 즉시 자동 저장됩니다.');
 
   g.section('4. 진로체험 유형 고르기');
   [
