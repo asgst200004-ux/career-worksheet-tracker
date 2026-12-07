@@ -24,7 +24,7 @@ const CONFIG = {
   SCHOOL_NAME: '안산강서고등학교',
   CONTACT: '진로진학상담부 진로전담교사',
   YEAR: 2026,                             // 올해 수합할 학년도
-  DEADLINE: '2026. 12. 18.(금)',          // 학교 안 입력 마감일 (안내문에 표시)
+  DEADLINE: '2026. 12. 11.(금)',          // 학교 안 입력 마감일 (안내문에 표시)
   OFFICIAL_DEADLINE: '2026. 12. 31.(목)', // 꿈길 실적보고 전송 기한 (교육지원청 공문)
   INPUT_ROWS: 300,                        // 입력 칸(줄) 수
 };
@@ -38,7 +38,7 @@ const ALL_COLS = 23;     // A~W: + 학교 확인용 열
 const COL_GGOOMGIL = 18; // R: 꿈길 신청 여부
 const COL_CHECK = 23;    // W: 꿈길 등록 확인(진로부)
 
-// 꿈길 대량등록 양식(체험활동 결과등록, 고등학교용)의 선택 목록과 같습니다.
+// 꿈길 대량등록 양식(체험활동 결과등록, 고등학교용, 2025·2026 양식 동일)의 선택 목록과 같습니다.
 const LISTS = {
   place: ['공공기관/공기업', '민간기업', '청소년/시민단체', '학교/대학교', '개인사업장'],
   type: ['현장직업체험형', '직업실무체험형', '현장견학형', '학과체험형', '캠프형', '강연형', '대화형'],
@@ -46,7 +46,7 @@ const LISTS = {
   inout: ['교내', '교외'],
   sat: ['매우만족', '만족', '보통', '불만족', '매우불만족'],
   safe: ['매우안전', '안전', '보통', '위험', '매우위험'],
-  online: ['오프라인 진로체험', '온라인 진로체험', '혼합형 진로체험'],
+  online: ['온라인 진로체험', '오프라인 진로체험', '혼합형 진로체험'],
   ggoomgil: ['꿈길 외', '꿈길 신청'],
 };
 
@@ -269,7 +269,7 @@ function startNewYear() {
     return;
   }
 
-  const r2 = ui.prompt('학교 안 입력 마감일', `안내문에 표시할 마감일을 입력하세요.\n예) ${year}. 12. 18.(금)`, ui.ButtonSet.OK_CANCEL);
+  const r2 = ui.prompt('학교 안 입력 마감일', `안내문에 표시할 마감일을 입력하세요.\n예) ${year}. 12. 11.(금)`, ui.ButtonSet.OK_CANCEL);
   if (r2.getSelectedButton() !== ui.Button.OK) return;
   const r3 = ui.prompt('꿈길 실적보고 기한 (공문)', '공문의 전송 기한을 알면 입력하세요. 모르면 비워 두세요.\n예) 2027. 12. 31.(금)', ui.ButtonSet.OK_CANCEL);
   if (r3.getSelectedButton() !== ui.Button.OK) return;
@@ -313,12 +313,12 @@ function colsFor_(year) {
     { name: '체험일', hint: `8자리 예) ${year}0315`, w: 100, type: 'date', req: true, align: 'center' },
     { name: '체험인원', hint: '학생 수(명)', w: 75, type: 'int', min: 1, req: true, align: 'center',
       help: '실제 참여한 학생 수를 숫자로만 입력하세요 (1 이상).' },
-    { name: '체험활동시간', hint: '시간(숫자)', w: 80, type: 'int', min: 1, req: true, align: 'center',
-      help: '사전·사후 교육을 뺀 체험 시간을 숫자로만 입력하세요 (1 이상 정수).' },
+    { name: '체험활동시간', hint: '시간(숫자)', w: 80, type: 'int', min: 1, max: 100, req: true, align: 'center',
+      help: '사전·사후 교육을 뺀 체험 시간을 숫자로만 입력하세요 (1~100 정수).' },
     { name: '사전·사후\n교육시간', hint: '0~2시간', w: 80, type: 'int', min: 0, max: 2, req: true, align: 'center',
       help: '사전·사후 교육시간은 최대 2시간까지 인정됩니다 (사전 1 + 사후 1). 없으면 0.' },
-    { name: '참여직업인수', hint: '멘토·강사 수', w: 80, type: 'int', min: 0, req: true, align: 'center',
-      help: '강사·멘토·체험처 담당자 등 학생을 지도한 사람 수를 숫자로 입력하세요.' },
+    { name: '참여직업인수', hint: '멘토·강사 수', w: 80, type: 'int', min: 0, max: 100, req: true, align: 'center',
+      help: '강사·멘토·체험처 담당자 등 학생을 지도한 사람 수를 숫자로 입력하세요 (0~100).' },
     { name: '체험시기', hint: '▼ 선택', w: 105, type: 'list', list: L.term, req: true, align: 'center' },
     { name: '교내외 구분', hint: '▼ 선택', w: 75, type: 'list', list: L.inout, req: true, align: 'center' },
     { name: '만족도', hint: '▼ 선택', w: 85, type: 'list', list: L.sat, req: true, align: 'center' },
