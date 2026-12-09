@@ -16,6 +16,8 @@
  *  [그다음부터] 시트 위쪽 메뉴 [📋 진로부 메뉴]
  *   · 꿈길 업로드용 탭 만들기 : 마감 후, 꿈길 대량등록 양식에 붙여넣을 표를 자동 정리
  *   · 입력된 줄 실수 방지 보호 : 이미 입력을 마친 줄에 '경고' 보호를 한꺼번에 걸기
+ *   · 꿈길 최종보고 탭 만들기 : 꿈길에서 내려받은 '항목별 등록자료'를 [파일→가져오기]로 넣은 뒤
+ *                              누르면 중복 확인·유형별 집계가 담긴 '○○○○ 최종보고' 탭 생성
  *   · 새 학년도 입력 탭 추가 : 내년(2027 …) 입력 탭 추가 + 안내문 학년도 변경
  *                              + 지난 학년도 탭 잠금
  * ===================================================================== */
@@ -103,6 +105,7 @@ function onOpen() {
     .createMenu('📋 진로부 메뉴')
     .addItem('꿈길 업로드용 탭 만들기', 'prepareUpload')
     .addItem('입력된 줄 실수 방지 보호', 'protectFilledRows')
+    .addItem('꿈길 최종보고 탭 만들기', 'buildFinalReport')
     .addSeparator()
     .addItem('새 학년도 입력 탭 추가', 'startNewYear')
     .addToUi();
@@ -358,6 +361,282 @@ function startNewYear() {
 }
 
 
+/* ---------------------------------------------------------------------
+ *  ④ 꿈길 등록을 마친 뒤: 꿈길에서 내려받은 '항목별 등록자료'로 최종보고 탭 만들기
+ *     (파일 → 가져오기 → 업로드 → '새 시트 삽입'으로 넣은 탭을 찾아 씁니다)
+ * ------------------------------------------------------------------- */
+const KG = {
+  year: '보고년도', kind: '결과유형', place: '체험처명', placeType: '체험처유형', program: '체험프로그램명',
+  type: '체험유형', date: '체험일', people: '체험결과인원', hours: '체험활동시간', prepost: '사전사후교육시간',
+  total: '총체험시간', mentors: '참여직업인수', online: '온오프라인유형', inout: '교내외구분',
+};
+
+function buildFinalReport() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const src = findKkumgilSheet_(ss);
+  if (!src) {
+    notify_([
+      '꿈길에서 내려받은 등록자료 탭을 찾지 못했습니다. 아래 순서로 넣은 뒤 다시 눌러 주세요.',
+      '',
+      '1. 꿈길 [진로교육 실적보고]에서 항목별 등록자료(엑셀)를 내려받기',
+      '2. 이 시트 메뉴 [파일] → [가져오기] → [업로드]에서 그 파일 선택',
+      "3. 가져오기 위치: '새 시트 삽입' → [데이터 가져오기]",
+      '4. [진로부 메뉴] → [꿈길 최종보고 탭 만들기]',
+    ].join('\n'), '꿈길 등록자료가 필요합니다');
+    return;
+  }
+
+  const tz = ss.getSpreadsheetTimeZone();
+  const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  const values = src.getDataRange().getValues();
+  const head = values[0].map(function (v) { return String(v).trim(); });
+  const at = {};
+  Object.keys(KG).forEach(function (k) { at[k] = head.indexOf(KG[k]); });
+  const get = function (row, k) { return at[k] >= 0 ? row[at[k]] : ''; };
+  const txt = function (v) { return v === null || v === undefined ? '' : String(v).trim(); };
+  const num = function (v) {
+    if (typeof v === 'number') return v;
+    const s = txt(v).replace(/,/g, '');
+    return s !== '' && !isNaN(Number(s)) ? Number(s) : 0;
+  };
+
+  const recs = values.slice(1)
+    .filter(function (row) { return row.some(function (v) { return txt(v) !== ''; }); })
+    .map(function (row) {
+      const kind = txt(get(row, 'kind'));
+      return {
+        key: row.map(function (v) { return v instanceof Date ? v.getTime() : txt(v); }).join('\u0001'),
+        year: Number(txt(get(row, 'year')).replace(/\D/g, '')) || 0,
+        date: dateText_(get(row, 'date'), tz),
+        type: txt(get(row, 'type')),
+        kind: kind === '꿈길신청' ? '꿈길 신청' : (kind === '오프라인' ? '꿈길 외' : kind),
+        inout: txt(get(row, 'inout')),
+        people: num(get(row, 'people')), hours: num(get(row, 'hours')), prepost: num(get(row, 'prepost')),
+        total: at.total >= 0 ? num(get(row, 'total')) : num(get(row, 'hours')) + num(get(row, 'prepost')),
+        mentors: num(get(row, 'mentors')),
+        program: txt(get(row, 'program')), place: txt(get(row, 'place')), placeType: txt(get(row, 'placeType')),
+        online: txt(get(row, 'online')),
+      };
+    });
+  if (!recs.length) { notify_(`[${src.getName()}] 탭에 등록 자료가 없습니다.`); return; }
+
+  const yearCount = {};
+  recs.forEach(function (r) { if (r.year) yearCount[r.year] = (yearCount[r.year] || 0) + 1; });
+  const ys = Object.keys(yearCount).sort(function (a, b) { return yearCount[b] - yearCount[a]; });
+  const year = ys.length ? Number(ys[0]) : getSettings_().year;
+
+  recs.sort(function (a, b) {
+    return a.date < b.date ? -1 : a.date > b.date ? 1 : a.program < b.program ? -1 : a.program > b.program ? 1 : 0;
+  });
+  const seen = {};
+  let dup = 0, uniquePeople = 0;
+  recs.forEach(function (r) {
+    r.dup = !!seen[r.key];
+    seen[r.key] = true;
+    if (r.dup) dup++; else uniquePeople += r.people;
+    r.note = r.date > today ? '아직 지나지 않은 날짜' : '';
+  });
+
+  // 원본 탭 정리: '○○○○ 꿈길자료(원본)'으로 이름을 바꾸고 잠금
+  const rawName = `${year} 꿈길자료(원본)`;
+  const oldRaw = ss.getSheetByName(rawName);
+  if (oldRaw && oldRaw.getSheetId() !== src.getSheetId()) ss.deleteSheet(oldRaw);
+  if (src.getName() !== rawName) src.setName(rawName);
+  src.setTabColor('#999999');
+  lockSheet_(src, `${year} 꿈길 등록자료 원본 (진로부 전용)`);
+
+  // 다시 만들 때 직접 넣어 둔 학생 수는 그대로 옮깁니다
+  const before = ss.getSheetByName(`${year} 최종보고`);
+  const students = before && before.getMaxRows() >= FINAL_STUDENT_ROW ? before.getRange(FINAL_STUDENT_ROW, 4).getValue() : '';
+  const sh = recreateSheet_(ss, `${year} 최종보고`);
+  writeFinalReport_(sh, year, recs, dup, today, rawName, students);
+  orderSheets_(ss);
+  ss.setActiveSheet(sh);
+
+  notify_([
+    `'${year} 최종보고' 탭을 만들었습니다.`,
+    '',
+    `• 꿈길 등록자료: ${recs.length}줄`,
+    dup ? `• 똑같은 내용이 두 번 이상 등록된 줄: ${dup}줄 → 빼고 계산하면 ${recs.length - dup}건` : '• 중복 등록된 줄은 없습니다.',
+    `• 참여 학생 연인원${dup ? '(중복 제외)' : ''}: ${uniquePeople.toLocaleString()}명`,
+    dup ? '\n※ 실적보고 전송 전에 꿈길 [활동결과 관리]에서 겹친 등록을 지우고, 다시 내려받아 이 메뉴를 한 번 더 누르세요.' : '',
+  ].join('\n'), '최종보고 탭 완료');
+}
+
+/** 꿈길에서 내려받은 등록자료처럼 보이는 탭 찾기 (새로 가져온 탭을 먼저) */
+function findKkumgilSheet_(ss) {
+  const found = ss.getSheets().filter(function (s) {
+    const name = s.getName();
+    if (name === GUIDE_NAME || /^\d{4}$/.test(name) || / (최종보고|꿈길업로드)$/.test(name)) return false;
+    if (s.getLastRow() < 2 || s.getLastColumn() < 3) return false;
+    const head = s.getRange(1, 1, 1, s.getLastColumn()).getValues()[0].map(function (v) { return String(v).trim(); });
+    return head.indexOf(KG.program) >= 0 && head.indexOf(KG.date) >= 0 && head.indexOf(KG.people) >= 0;
+  });
+  const fresh = found.filter(function (s) { return !/꿈길자료\(원본\)$/.test(s.getName()); });
+  return fresh[0] || found[0] || null;
+}
+
+function dateText_(v, tz) {
+  if (v instanceof Date) return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+  const d = String(v === null || v === undefined ? '' : v).replace(/\D/g, '');
+  return d.length === 8 ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : String(v || '').trim();
+}
+
+/** 최종보고 탭 그리기: 요약(수식) + 유형별 + 1인당 참여 횟수 + 활동 목록 */
+const FINAL_STUDENT_ROW = 24; // 최종보고 탭의 '학교 학생 수' 줄 (D열에 입력)
+
+function writeFinalReport_(sh, year, recs, dup, today, rawName, students) {
+  const W = 16;
+  const heads = ['연번', '체험일', '진로체험유형', '결과유형', '교내외', '체험인원', '체험활동\n시간', '사전·사후\n교육시간',
+    '총체험\n시간', '참여\n직업인수', '체험프로그램명', '체험처명', '체험처유형', '온/오프라인', '꿈길 중복', '확인할 점'];
+  const widths = [45, 95, 110, 85, 80, 80, 80, 80, 80, 80, 290, 190, 110, 125, 80, 150];
+  const n = recs.length;
+  const S = {};          // 줄 번호
+  S.sec1 = 5; S.h1 = 6; S.r1 = 7;                 // 한눈에 보기 7~11
+  S.sec2 = 13; S.h2 = 14; S.r2 = 15;              // 유형별 15~21
+  S.sec3 = 23; S.b = FINAL_STUDENT_ROW; S.a = S.b + 1; S.ab = S.b + 2;     // 1인당 참여 횟수
+  S.sec4 = 28; S.h4 = 29; S.first = 30; S.last = 30 + Math.max(n, 1) - 1;
+  fitGrid_(sh, S.last + 1, W);
+  sh.getRange(1, 1, S.last + 1, W).setFontSize(10).setVerticalAlignment('middle');
+  widths.forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
+  const solid = SpreadsheetApp.BorderStyle.SOLID;
+  const box = function (rg) { return rg.setBorder(true, true, true, true, true, true, COLOR.line, solid); };
+  const band = function (row, text) {
+    sh.getRange(row, 1, 1, W).merge().setValue(' ' + text).setFontSize(12).setFontWeight('bold')
+      .setFontColor(COLOR.navy).setBackground(COLOR.sky);
+    sh.setRowHeight(row, 30);
+  };
+  const label = function (row, text, bold) {
+    sh.getRange(row, 2, 1, 2).merge().setValue(text).setFontWeight(bold ? 'bold' : 'normal').setBackground(COLOR.grey);
+  };
+
+  // 제목·상태
+  sh.getRange('A1').setValue(`${year}학년도 학생 진로체험 활동 실적 (꿈길 등록 최종)`)
+    .setFontSize(15).setFontWeight('bold').setFontColor(COLOR.navy);
+  sh.getRange('A2').setValue(`꿈길 '진로교육 실적보고 항목별 등록자료'로 만든 탭입니다 (원본: [${rawName}] 탭) · 만든 날 ${today} · 자료를 다시 내려받았으면 [진로부 메뉴 → 꿈길 최종보고 탭 만들기]를 다시 누르세요.`)
+    .setFontSize(9).setFontColor(COLOR.sub);
+  sh.setRowHeight(1, 34);
+  const banner = sh.getRange(3, 1, 1, W).merge().setWrap(true).setFontWeight('bold');
+  if (dup) {
+    banner.setValue(`※ 꿈길에 똑같은 내용이 두 번 이상 등록된 줄이 ${dup}개 있습니다 (아래 목록의 '중복', 회색 취소선). 이 탭의 합계는 중복을 뺀 숫자입니다. 실적보고 전송 전에 꿈길 [활동결과 관리]에서 겹친 등록을 지우고, 다시 내려받아 이 탭을 새로 만드세요.`)
+      .setBackground(COLOR.pink).setFontColor(COLOR.red);
+    sh.setRowHeight(3, 46);
+  } else {
+    banner.setValue('꿈길 등록자료에 중복된 줄이 없습니다.').setBackground(COLOR.green).setFontColor('#2E7D32');
+    sh.setRowHeight(3, 28);
+  }
+
+  // 목록 범위 (요약 수식이 참조)
+  const R = function (col) { return `$${col}$${S.first}:$${col}$${S.last}`; };
+  const notDup = `${R('O')},"<>중복"`;
+  const cnt = function (cond) { return `COUNTIFS(${cond ? cond + ',' : ''}${notDup})`; };
+  const ppl = function (cond) { return `SUMIFS(${R('F')},${cond ? cond + ',' : ''}${notDup})`; };
+
+  // 1. 한눈에 보기
+  band(S.sec1, `1. 한눈에 보기 (${dup ? '중복 제외' : '꿈길 등록 기준'})`);
+  label(S.h1, '구분', true);
+  sh.getRange(S.h1, 4, 1, 3).setValues([['건수', '참여 학생\n(연인원)', '연인원 비율']]);
+  const sum1 = [
+    ['전체', ''],
+    ['꿈길 신청 (꿈길에서 매칭)', `${R('D')},"꿈길 신청"`],
+    ['꿈길 외 (학교에서 등록)', `${R('D')},"꿈길 외"`],
+    ['교내 활동', `${R('E')},"교내"`],
+    ['교외 활동', `${R('E')},"교외"`],
+  ];
+  sum1.forEach(function (s, i) {
+    const row = S.r1 + i;
+    label(row, s[0], i === 0);
+    sh.getRange(row, 4).setFormula('=' + cnt(s[1]));
+    sh.getRange(row, 5).setFormula('=' + ppl(s[1]));
+    sh.getRange(row, 6).setFormula(`=IF($E$${S.r1}=0,"",E${row}/$E$${S.r1})`);
+  });
+  const t1 = sh.getRange(S.h1, 2, sum1.length + 1, 5);
+
+  // 2. 유형별 (교육청 제출 서식의 C~H)
+  band(S.sec2, '2. 진로체험 유형별 (교육청 제출 서식 기준)');
+  label(S.h2, '유형', true);
+  sh.getRange(S.h2, 4, 1, 3).setValues([['건수', '참여 학생\n(연인원)', '연인원 비율']]);
+  const types = [
+    ['현장직업체험형 (C)', ['현장직업체험형']], ['직업실무체험형 (D)', ['직업실무체험형']],
+    ['현장견학형 (E)', ['현장견학형']], ['학과체험형 (F)', ['학과체험형']],
+    ['진로캠프형 (G)', ['캠프형'], "꿈길의 '캠프형'"], ['강연·대화형 (H)', ['강연형', '대화형'], "꿈길의 '강연형' + '대화형'"],
+  ];
+  types.forEach(function (t, i) {
+    const row = S.r2 + i;
+    label(row, t[0], false);
+    if (t[2]) sh.getRange(row, 7).setValue('← ' + t[2]).setFontSize(9).setFontColor(COLOR.sub);
+    sh.getRange(row, 4).setFormula('=' + t[1].map(function (v) { return cnt(`${R('C')},"${v}"`); }).join('+'));
+    sh.getRange(row, 5).setFormula('=' + t[1].map(function (v) { return ppl(`${R('C')},"${v}"`); }).join('+'));
+    sh.getRange(row, 6).setFormula(`=IF($E$${S.r2 + types.length}=0,"",E${row}/$E$${S.r2 + types.length})`);
+  });
+  const tot = S.r2 + types.length;
+  label(tot, '합계 (A)', true);
+  sh.getRange(tot, 4).setFormula(`=SUM(D${S.r2}:D${tot - 1})`);
+  sh.getRange(tot, 5).setFormula(`=SUM(E${S.r2}:E${tot - 1})`);
+  sh.getRange(tot, 6).setFormula(`=IF(E${tot}=0,"",1)`);
+  sh.getRange(S.r2 + types.length + 0, 7).setFormula(
+    `=IF(D${tot}<>D${S.r1},"← 위 '전체'와 건수가 다릅니다: 목록에 다른 이름의 체험유형이 있는지 확인","")`)
+    .setFontColor(COLOR.red).setFontSize(9);
+  const t2 = sh.getRange(S.h2, 2, types.length + 2, 5);
+
+  // 3. 학생 1인당 참여 횟수 (참고)
+  band(S.sec3, '3. 학생 1인당 진로체험 참여 횟수 (참고용 단순 계산)');
+  label(S.b, '학교 학생 수 (B)', true);
+  sh.getRange(S.b, 4).setValue(students === undefined ? '' : students).setBackground(COLOR.yellow).setNumberFormat('#,##0');
+  sh.getRange(S.b, 5).setValue(`← 노란 칸에 ${year}. 4. 1. 기준 학생 수를 입력하세요 (교육기본통계)`).setFontSize(9).setFontColor(COLOR.sub);
+  label(S.a, '참여 학생 연인원 (A)', true);
+  sh.getRange(S.a, 4).setFormula(`=E${tot}`);
+  label(S.ab, '1인당 참여 횟수 (A÷B)', true);
+  sh.getRange(S.ab, 4).setFormula(`=IF(N(D${S.b})=0,"",ROUND(D${S.a}/D${S.b},2))`).setFontWeight('bold').setFontColor(COLOR.orange);
+  sh.getRange(S.ab, 5).setValue('소수점 셋째 자리에서 반올림 · 공식 수치는 꿈길이 시스템 산식으로 계산하니 꿈길 실적보고 화면과 비교하세요.')
+    .setFontSize(9).setFontColor(COLOR.sub);
+  const t3 = sh.getRange(S.b, 2, 3, 3);
+
+  [t1, t2, t3].forEach(function (t) { box(t); });
+  sh.getRange(S.h1, 4, sum1.length + 1, 3).setHorizontalAlignment('right');
+  sh.getRange(S.h2, 4, types.length + 2, 3).setHorizontalAlignment('right');
+  sh.getRange(S.b, 4, 3, 1).setHorizontalAlignment('right');
+  [S.h1, S.h2].forEach(function (r) {
+    sh.getRange(r, 2, 1, 5).setFontWeight('bold').setBackground('#E7E6E6').setHorizontalAlignment('center').setWrap(true);
+    sh.setRowHeight(r, 36);
+  });
+  sh.getRange(S.r1, 4, sum1.length, 2).setNumberFormat('#,##0');
+  sh.getRange(S.r2, 4, types.length + 1, 2).setNumberFormat('#,##0');
+  sh.getRange(S.r1, 6, sum1.length, 1).setNumberFormat('0.0%');
+  sh.getRange(S.r2, 6, types.length + 1, 1).setNumberFormat('0.0%');
+  sh.getRange(S.a, 4).setNumberFormat('#,##0');
+  sh.getRange(S.ab, 4).setNumberFormat('0.00');
+  sh.getRange(S.r1, 2, 1, 5).setFontWeight('bold');
+  sh.getRange(tot, 2, 1, 5).setFontWeight('bold');
+
+  // 4. 활동 목록
+  band(S.sec4, `4. 꿈길 등록 활동 목록 (체험일 순 · ${n}줄${dup ? `, 그중 중복 ${dup}줄` : ''})`);
+  sh.getRange(S.h4, 1, 1, W).setValues([heads]).setFontWeight('bold').setBackground(COLOR.yellow)
+    .setHorizontalAlignment('center').setWrap(true);
+  sh.setRowHeight(S.h4, 36);
+  let no = 0;
+  const rows = recs.map(function (r) {
+    return [r.dup ? '' : ++no, r.date, r.type, r.kind, r.inout, r.people, r.hours, r.prepost, r.total, r.mentors,
+      r.program, r.place, r.placeType, r.online, r.dup ? '중복' : '', r.note];
+  });
+  const body = sh.getRange(S.first, 1, n, W);
+  body.setValues(rows).setWrap(true);
+  box(sh.getRange(S.h4, 1, n + 1, W));
+  [1, 2, 3, 4, 5, 15].forEach(function (c) { sh.getRange(S.first, c, n, 1).setHorizontalAlignment('center'); });
+  sh.getRange(S.first, 6, n, 5).setNumberFormat('#,##0').setHorizontalAlignment('right');
+  recs.forEach(function (r, i) {
+    if (r.dup) {
+      sh.getRange(S.first + i, 1, 1, W).setBackground('#FBE9E9').setFontColor('#9E9E9E').setFontLine('line-through');
+      sh.getRange(S.first + i, 15).setFontLine('none').setFontColor(COLOR.red).setFontWeight('bold');
+    }
+    if (r.note) sh.getRange(S.first + i, 16).setFontColor(COLOR.orange).setFontWeight('bold');
+  });
+
+  sh.setTabColor('#674EA7');
+  lockSheet_(sh, `${year} 최종보고 (진로부만 수정)`);
+}
+
+
 /* =====================================================================
  *  탭 만들기
  * ===================================================================== */
@@ -581,7 +860,8 @@ function buildGuideSheet_(ss, st) {
   g.item('5', '마이페이지 → 진로교육 실적보고 → 진로체험 프로그램 실적보고 → **실적 불러오기 → 내부결재 시행문 등록 → 전송** ' +
     (st.official ? `(기한: !!${st.official}!!)` : '(기한은 공문 확인)'));
   g.item('6', `등록이 끝난 줄은 [${y}] 탭의 **[꿈길 등록 확인]** 칸에 체크`);
-  g.item('7', '내년에는 메뉴 **[새 학년도 입력 탭 추가]** → 새 학년도 탭이 생기고, 이 안내문의 학년도·마감일이 바뀌며, 지난 탭은 보기 전용으로 잠깁니다.');
+  g.item('7', `꿈길 [진로교육 실적보고]에서 **항목별 등록자료(엑셀)**를 내려받아 이 시트에 **[파일 → 가져오기 → 업로드 → 새 시트 삽입]** → 메뉴 **[꿈길 최종보고 탭 만들기]** → '${y} 최종보고' 탭 (중복 등록 확인, 유형별 집계, 1인당 참여 횟수)`);
+  g.item('8', '내년에는 메뉴 **[새 학년도 입력 탭 추가]** → 새 학년도 탭이 생기고, 이 안내문의 학년도·마감일이 바뀌며, 지난 탭은 보기 전용으로 잠깁니다.');
   g.item('참고', '꿈길 진로체험 실적보고 안내 동영상(2026년 공문 안내, 약 10분): <<https://www.ggoomgil.go.kr/front/bbs/bbsDetail.do?&bbs_seq=31729>>');
 
   g.finish();
@@ -789,6 +1069,8 @@ function orderSheets_(ss) {
   const guide = sheets.filter(function (s) { return s.getName() === GUIDE_NAME; });
   const years = sheets.filter(isYear).sort(function (a, b) { return Number(a.getName()) - Number(b.getName()); });
   const rest = sheets.filter(function (s) { return s.getName() !== GUIDE_NAME && !isYear(s); });
+  const rank = function (s) { return / 최종보고$/.test(s.getName()) ? 0 : /\(원본\)$/.test(s.getName()) ? 2 : 1; };
+  rest.sort(function (a, b) { return rank(a) - rank(b) || a.getIndex() - b.getIndex(); });
   guide.concat(years, rest).forEach(function (s, i) {
     if (s.getIndex() !== i + 1) {
       ss.setActiveSheet(s);
