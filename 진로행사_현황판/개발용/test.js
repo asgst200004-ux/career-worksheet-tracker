@@ -1,0 +1,38 @@
+// 실행: node 개발용/test.js
+const A=require('assert'),mock=require('./mock');
+const J=x=>JSON.parse(JSON.stringify(x));
+let m=mock(),c=m.ctx;c.setup();
+const day=n=>new Date(Date.now()+n*864e5);
+[['10101','김가'],[10102,'이나'],['10103','박다'],['10201','최라'],['20101','정마']].forEach(r=>m.sheet('학생명단').appendRow(r));
+const E=(...a)=>m.sheet('행사').appendRow(a);
+E('특강',day(-10),'1','전원',day(-3));E('캠프',day(-5),12,'신청자만','2099. 1. 5.');E('예정행사',day(5),'전체','전원','');
+m.select('행사',2);c.makeForm();m.select('행사',3);c.makeForm();
+A(m.forms.every(f=>f.published));A.equal(m.forms.length,2);A.equal(m.forms[0].heads.length,5);
+m.select('행사',2);c.makeForm();A.equal(m.forms.length,2,'중복 생성 방지');
+const rs=m.ss.getSheets().filter(s=>s.getName().startsWith('설문지'));
+const T=m.sheet('행사').v;A.equal(T[1][12],rs[0].getSheetId());
+rs[0].appendRow([day(-9),10101,' 김 가','처음','b','c']);rs[0].appendRow([day(-1),'10101','김가','나중','b','<b>']);
+rs[0].appendRow([day(-1),'10102','이나','a','b','c']);rs[0].appendRow([day(-8),'10103','최라','남의것','b','c']);
+m.sheet('참가현황').appendRow(['캠프','10102','참가']);m.sheet('참가현황').appendRow(['특강','10201','결석']);
+c.makeCodes();const codes=m.sheet('담임코드').v.slice(1);A.equal(codes.length,4);
+A(codes.every(r=>/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/.test(r[3])));
+const code=(g,k)=>codes.find(r=>r[0]===g&&(g==='전체'||r[1]===k))[3];
+let r=J(c.getDashboard(code(1,1).toLowerCase().replace('-',' '),2,1));
+A.equal(r.view.g,1);A.equal(r.view.c,1);A.equal(r.view.students.length,3,'담임은 다른 반을 요청해도 자기 반');
+A(!JSON.stringify(r).includes('정마')&&!JSON.stringify(r).includes('남의것'));
+const s=r.view.students.map(x=>x.cells.map(y=>y.a+'/'+y.s));
+A.deepEqual(s,[['참가/제출','미참가/','예정/'],['참가/늦은 제출','참가/제출 전','예정/'],['참가/미제출','미참가/','예정/']]);
+A.equal(r.view.students[0].cells[0].r.n,2);A.equal(r.view.students[0].cells[0].r.qa[0][1],'나중');
+A.equal(r.view.unknown.length,1);A.deepEqual([r.view.done,r.view.due,r.view.missing],[2,4,1]);
+r=J(c.getDashboard(code(1,2)));A.equal(r.view.students[0].cells[0].a,'결석');A.equal(r.view.due,0);
+r=J(c.getDashboard(code('전체'),1));A.equal(r.overview.length,2);A.deepEqual(r.grades,[1,2]);
+A.equal(J(c.getDashboard(code('전체'),2,1)).view.students[0].name,'정마');
+for(const bad of ['','  ',null,undefined,'----'])A(c.getDashboard(bad).error);
+m.setUser('u2');for(let i=0;i<7;i++)A(c.getDashboard('AAAA-AAAA').error);
+A(/15분/.test(c.getDashboard(code(1,1)).error),'잠금');m.setUser('u3');A(c.getDashboard(code(1,1)).view);
+c.makeCodes();A.equal(m.sheet('담임코드').v.length,5,'코드 유지');
+// 연습 자료: 넣고 지우면 머리글과 직접 넣은 줄만 남음
+m=mock();c=m.ctx;c.setup();c.fillDemo();A.equal(m.sheet('학생명단').v.length,751);A.equal(m.sheet('담임코드').v.length,32);
+m.sheet('학생명단').appendRow(['10101','실제학생','']);c.clearDemo();
+A.equal(m.sheet('학생명단').v.length,2);A.equal(m.sheet('행사').v.length,1);A.equal(m.ss.getSheets().length,4);
+console.log('모든 시험 통과');

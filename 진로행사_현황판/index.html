@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<base target="_top">
+<style>
+:root{color-scheme:light dark;--bg:#f4f5f7;--card:#fff;--ink:#191919;--sub:#5c5c5c;--line:#dfe2e6;--accent:#1f66bd;--on:#fff;--good:#0a7a1a;--bad:#c22b2c;--badbg:#fdeceb;--warn:#8a5a00}
+@media(prefers-color-scheme:dark){:root{--bg:#111;--card:#1b1b1b;--ink:#efefef;--sub:#a8a8a8;--line:#363636;--accent:#8abaf5;--on:#111;--good:#4cc95f;--bad:#ff8c8b;--badbg:#3a1f1f;--warn:#fbb315}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;word-break:keep-all}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 14px;min-height:40px}
+button:hover{border-color:var(--accent)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button.main{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:600}
+#login{max-width:400px;margin:14vh auto 0;padding:0 20px}
+#login h1{font-size:26px;margin:0 0 6px}
+#login p{color:var(--sub);margin:0 0 22px}
+#login label{display:block;font-weight:600;margin-bottom:6px}
+#login input{width:100%;padding:11px 13px;border:1px solid var(--sub);border-radius:8px;background:var(--card);font-size:20px;text-transform:uppercase}
+#login button{width:100%;margin-top:12px;min-height:48px}
+.err{color:var(--bad);font-weight:600;min-height:1.6em;margin-top:10px}
+#app{max-width:1240px;margin:0 auto;padding:22px 20px 60px}
+header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:16px}
+header h1{font-size:24px;margin:0}
+header .time{color:var(--sub);font-size:14px;margin-right:auto}
+.bar{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin:0 0 12px}
+.bar label{display:flex;gap:7px;align-items:center;min-height:40px}
+.bar select{padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);min-height:40px}
+.bar input{width:18px;height:18px}
+.sum{display:flex;flex-wrap:wrap;gap:12px 44px;margin:0 0 18px;padding:0}
+.sum div{display:flex;flex-direction:column-reverse}
+.sum dt{color:var(--sub);font-size:14px}
+.sum dd{margin:0;font-size:28px;font-weight:700;line-height:1.2}
+.sum small{font-size:15px;font-weight:400;color:var(--sub)}
+.wrap{overflow:auto;max-height:76vh;background:var(--card);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:separate;border-spacing:0;width:100%}
+th,td{border-bottom:1px solid var(--line);padding:0 12px;text-align:left;height:44px;white-space:nowrap;background:var(--card)}
+tbody tr:last-child>*{border-bottom:0}
+thead th{position:sticky;top:0;z-index:2;vertical-align:bottom;padding-top:10px;padding-bottom:10px;border-bottom:2px solid var(--line)}
+thead small{display:block;font-weight:400;color:var(--sub);font-size:13px}
+th.who{position:sticky;left:0;z-index:1;border-right:1px solid var(--line)}
+thead th.who{z-index:3}
+td.miss{background:var(--badbg)}
+.link{border:0;background:none;padding:0;min-height:40px;font-weight:600;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
+.link:hover{text-decoration-color:currentColor}
+.good{color:var(--good)}.bad{color:var(--bad);font-weight:600}.late{color:var(--warn)}.mute{color:var(--sub)}
+h2{font-size:18px;margin:28px 0 8px}
+.todo{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px 16px}
+.todo>div{display:flex;gap:6px 16px;padding:12px 0;border-bottom:1px solid var(--line);align-items:flex-start}
+.todo>div:last-child{border:0}
+.todo p{margin:0;flex:1;min-width:0}
+dialog{border:0;border-radius:12px;padding:0;width:min(660px,calc(100vw - 32px));max-height:86vh;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:#0008}
+dialog .top{position:sticky;top:0;background:var(--card);display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 22px;border-bottom:1px solid var(--line)}
+dialog h2{margin:0}
+dialog section{padding:16px 22px;border-bottom:1px solid var(--line)}
+dialog section:last-child{border:0}
+dialog h3{margin:0 0 2px;font-size:17px}
+dialog dt{font-size:14px;color:var(--sub);margin-top:12px}
+dialog dd{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal}
+@media(max-width:600px){#app{padding:16px 12px 40px}.sum{gap:10px 26px}.sum dd{font-size:23px}.todo>div{flex-wrap:wrap}.todo p{flex-basis:100%}}
+@media print{.bar,header button{display:none!important}.wrap{max-height:none;overflow:visible}th,td{white-space:normal}}
+</style>
+</head>
+<body>
+<form id="login">
+  <h1>진로행사 현황판</h1>
+  <p>우리 반 학생의 행사 참가와 소감문 제출 현황을 봅니다.</p>
+  <label for="code">담임 접속코드</label>
+  <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" required>
+  <button class="main" id="go">들어가기</button>
+  <div class="err" id="loginErr" role="alert"></div>
+</form>
+<main id="app" hidden>
+  <header><h1 id="title"></h1><span class="time" id="time" role="status"></span>
+    <button id="reload">새로고침</button><button id="out">나가기</button></header>
+  <div class="bar" id="bar"></div>
+  <div id="body"></div>
+</main>
+<dialog id="dlg" aria-labelledby="dlgTitle"></dialog>
+<script>
+var $=function(i){return document.getElementById(i)},code='',data=null,grade=0,cls=0,only=false,seq=0;
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return'&#'+c.charCodeAt(0)+';'})}
+function md(d){return d?Number(d.slice(5,7))+'.'+Number(d.slice(8,10))+'.':''}
+function pct(a,b){return b?Math.round(a/b*100)+'%':'–'}
+function remember(v){try{v?sessionStorage.setItem('code',v):sessionStorage.removeItem('code')}catch(e){}}
+
+function load(quiet){
+  var my=++seq;
+  $('go').disabled=true;if(!quiet)$('time').textContent='불러오는 중…';
+  google.script.run.withSuccessHandler(function(r){
+    if(my!==seq)return;
+    $('go').disabled=false;
+    if(!r||r.error){leave(r?r.error:'자료를 받지 못했습니다. 다시 시도해 주세요.');return}
+    data=r;if(r.admin)grade=r.grade;remember(code);
+    $('login').hidden=true;$('app').hidden=false;$('loginErr').textContent='';render();
+  }).withFailureHandler(function(e){
+    if(my!==seq)return;
+    $('go').disabled=false;
+    var m='불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
+    if(data)$('time').textContent=m;else $('loginErr').textContent=m+' '+((e&&e.message)||'');
+  }).getDashboard(code,grade,cls);
+}
+function leave(msg){
+  seq++;code='';data=null;grade=cls=0;only=false;remember('');
+  if($('dlg').open)$('dlg').close();
+  $('dlg').innerHTML=$('body').innerHTML='';$('code').value='';$('go').disabled=false;
+  $('app').hidden=true;$('login').hidden=false;$('loginErr').textContent=msg||'';$('code').focus();
+}
+function render(){
+  $('time').textContent=data.now+' 기준';
+  var h='';
+  if(data.admin){
+    h='<label>학년 <select id="selG">'+data.grades.map(function(g){return'<option value="'+g+'"'+(g===data.grade?' selected':'')+'>'+g+'학년</option>'}).join('')+'</select></label>';
+    if(data.view)h+='<button id="back">학년 전체 보기</button>';
+  }
+  if(data.view)h+='<label><input type="checkbox" id="only"'+(only?' checked':'')+'> 안 낸 학생만 보기</label>';
+  $('bar').innerHTML=h;
+  if($('selG'))$('selG').onchange=function(){grade=Number(this.value);cls=0;load()};
+  if($('back'))$('back').onclick=function(){cls=0;load()};
+  if($('only'))$('only').onchange=function(){only=this.checked;drawClass(data.view)};
+  data.view?drawClass(data.view):drawGrade();
+}
+function sums(list){return'<dl class="sum">'+list.map(function(x){return'<div><dt>'+x[0]+'</dt><dd>'+x[1]+(x[2]?' <small>'+x[2]+'</small>':'')+'</dd></div>'}).join('')+'</dl>'}
+function head(e,extra){return'<th scope="col">'+esc(e.name)+'<small>'+(md(e.date)||'날짜 미정')+(e.due?' · 마감 '+md(e.due):'')+'</small>'+(extra||'')+'</th>'}
+function label(c){
+  if(c.s==='제출')return'<span class="good">✓ 제출</span>'+(c.a==='결석'?' <span class="mute">(결석)</span>':'');
+  if(c.s==='늦은 제출')return'<span class="late">✓ 늦은 제출</span>';
+  if(c.s==='미제출')return'<span class="bad">✕ 미제출</span>';
+  if(c.s==='제출 전')return'<span class="mute">○ 제출 전</span>';
+  return'<span class="mute">'+(c.a==='미참가'?'–':c.a)+'</span>';
+}
+function keepScroll(html){
+  var w=document.querySelector('.wrap'),x=w?w.scrollLeft:0,y=w?w.scrollTop:0;
+  $('body').innerHTML=html;w=document.querySelector('.wrap');if(w){w.scrollLeft=x;w.scrollTop=y}
+}
+function unknownBox(u){
+  if(!u.length)return'';
+  return'<h2>학번·이름 확인 필요</h2><div class="todo"><div><p class="mute">명단과 학번이나 이름이 달라 현황에 넣지 않은 제출입니다. 진로 선생님이 응답 탭에서 고치면 반영됩니다.</p></div>'+
+    u.map(function(x){return'<div><p><b>'+esc(x.id)+' '+esc(x.name)+'</b> · '+esc(x.event)+'</p></div>'}).join('')+'</div>';
+}
+function drawClass(v){
+  $('title').textContent=v.g+'학년 '+v.c+'반 진로행사';
+  var rows=v.students.map(function(s,i){return{s:s,i:i}}).filter(function(x){return!only||x.s.cells.some(function(c){return c.s==='미제출'||c.s==='제출 전'})});
+  var h=sums([['학생',v.students.length+'명'],['소감문 제출률',pct(v.done,v.due),v.due?v.done+'/'+v.due+'건':''],['마감 지난 미제출',v.missing+'건']]);
+  if(!v.events.length)h+='<p>아직 등록된 행사가 없습니다.</p>';
+  else{
+    h+='<div class="wrap" tabindex="0" role="region" aria-label="학생별 현황표"><table><thead><tr><th class="who" scope="col">학생</th>'+v.events.map(function(e){
+      return head(e,'<small>'+(e.form&&e.join?'제출 '+e.done+'/'+e.join+'명':'&nbsp;')+'</small>')}).join('')+'</tr></thead><tbody>'+
+    rows.map(function(x){return'<tr><th class="who" scope="row"><button class="link" data-s="'+x.i+'">'+x.s.n+'번 '+esc(x.s.name)+'</button></th>'+
+      x.s.cells.map(function(c,j){return'<td'+(c.s==='미제출'?' class="miss"':'')+'>'+(c.r?'<button class="link" data-s="'+x.i+'" data-e="'+j+'">'+label(c)+'</button>':label(c))+'</td>'}).join('')+'</tr>'}).join('')+
+    (rows.length?'':'<tr><td colspan="'+(v.events.length+1)+'">안 낸 학생이 없습니다.</td></tr>')+'</tbody></table></div>';
+    var t=v.events.map(function(e,j){return{e:e,j:j}}).filter(function(x){return x.e.todo.length});
+    if(t.length)h+='<h2>아직 안 낸 학생</h2><div class="todo">'+t.map(function(x){return'<div><p><b>'+esc(x.e.name)+'</b> <span class="mute">'+x.e.todo.length+'명'+(x.e.due?' · '+(x.e.open?'마감 '+md(x.e.due):'마감 지남'):'')+'</span><br>'+esc(x.e.todo.join(', '))+'</p><button data-copy="'+x.j+'">명단 복사</button></div>'}).join('')+'</div>';
+  }
+  keepScroll(h+unknownBox(v.unknown));
+}
+function drawGrade(){
+  var o=data.overview,d=0,u=0,m=0,n=0;
+  o.forEach(function(c){d+=c.done;u+=c.due;m+=c.missing;n+=c.students});
+  $('title').textContent=data.grade+'학년 진로행사';
+  var ev=o[0].events;
+  keepScroll(sums([['학생',n+'명'],['소감문 제출률',pct(d,u),u?d+'/'+u+'건':''],['마감 지난 미제출',m+'건']])+
+  '<div class="wrap" tabindex="0" role="region" aria-label="반별 현황표"><table><thead><tr><th class="who" scope="col">반</th>'+ev.map(function(e){return head(e)}).join('')+'</tr></thead><tbody>'+
+  o.map(function(c){return'<tr><th class="who" scope="row"><button class="link" data-c="'+c.c+'">'+c.c+'반</button></th>'+c.events.map(function(e){
+    return'<td>'+(e.form&&e.join?pct(e.done,e.join)+' <span class="mute">'+e.done+'/'+e.join+'명</span>':'<span class="mute">'+(e.join?'참가 '+e.join+'명':'–')+'</span>')+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table></div>'+unknownBox(data.unknown));
+}
+function show(si,ei){
+  var s=data.view.students[si],ev=data.view.events;
+  var h='<div class="top"><h2 id="dlgTitle">'+s.n+'번 '+esc(s.name)+'</h2><button data-close>닫기</button></div>';
+  s.cells.forEach(function(c,j){
+    if(ei!==null&&j!==ei)return;
+    h+='<section><h3>'+esc(ev[j].name)+'</h3><div>'+label(c)+(c.r?' <span class="mute">'+esc(c.r.time)+(c.r.n>1?' · '+c.r.n+'번 제출, 마지막 내용':'')+'</span>':'')+'</div>'+
+    (c.r?'<dl>'+c.r.qa.map(function(q){return'<dt>'+esc(q[0])+'</dt><dd>'+(q[1]?esc(q[1]):'(빈칸)')+'</dd>'}).join('')+'</dl>':'')+'</section>';
+  });
+  $('dlg').innerHTML=h;$('dlg').showModal();$('dlg').scrollTop=0;
+}
+function copy(text,b){
+  var t=document.createElement('textarea');t.value=text;t.style.cssText='position:fixed;opacity:0';document.body.appendChild(t);t.select();
+  var ok=false;try{ok=document.execCommand('copy')}catch(e){}
+  t.remove();b.focus();b.textContent=ok?'복사했습니다':'복사하지 못했습니다';
+  setTimeout(function(){b.textContent='명단 복사'},1800);
+}
+$('body').onclick=function(ev){
+  var b=ev.target.closest('button');if(!b)return;
+  if(b.dataset.copy){var e=data.view.events[b.dataset.copy];copy(e.name+' 소감문 미제출 '+e.todo.length+'명: '+e.todo.join(', '),b)}
+  else if(b.dataset.c){cls=Number(b.dataset.c);load()}
+  else if(b.dataset.s)show(Number(b.dataset.s),b.dataset.e===undefined?null:Number(b.dataset.e));
+};
+$('dlg').onclick=function(e){if(e.target===this||e.target.closest('[data-close]'))this.close()};
+$('login').onsubmit=function(e){e.preventDefault();code=$('code').value.trim();$('loginErr').textContent='';if(code)load()};
+$('reload').onclick=function(){load()};
+$('out').onclick=function(){leave('')};
+// 화면을 켜 두면 2분마다 새 제출을 반영
+setInterval(function(){if(data&&!document.hidden&&!$('dlg').open)load(true)},120000);
+try{code=sessionStorage.getItem('code')||''}catch(e){}
+if(code)load();
+</script>
+</body>
+</html>
